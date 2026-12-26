@@ -27,7 +27,7 @@
 | [Herdr Core](https://github.com/herdrdev/herdr-core)（`hc`） | 让 AGY 在后台一直运行。在 0.1.22 上试过 |
 | [Tailscale](https://tailscale.com/download) | 电脑和手机登录同一个账号。手机服务不对外网开放 |
 | 安卓 8 以上的手机 | |
-| JDK 21 和 Android SDK 36 | 只有打安装包的那台电脑需要，装 Android Studio 最省事 |
+| JDK 21 和 Android SDK 36 | 想自己打安装包才需要，装 Android Studio 最省事 |
 
 App 是靠读 AGY 的本机记录和终端画面工作的，不是官方接口，AGY 更新后可能要跟着改。
 
@@ -51,17 +51,21 @@ App 是靠读 AGY 的本机记录和终端画面工作的，不是官方接口�
    hc attach kiminai
    ```
 
-3. 打安装包。第一次会联网下载依赖，并在 `~/.config/kiminai-phone` 生成签名密钥。**请备份那个文件夹**，丢了就只能卸载重装：
+3. 下载打好的安装包，放到手机服务里：
 
    ```bash
-   scripts/apk.sh
+   ./kiminai app
    ```
+
+   想改 App 或自己打包，就换成 `scripts/apk.sh`。它第一次会联网下载依赖，并在 `~/.config/kiminai-phone` 生成你自己的签名密钥。**请备份那个文件夹**，丢了就只能卸载重装。两种安装包的签名不同，换用另一种要先卸载 App。
 
 4. 生成配对码，按提示用手机浏览器打开网址，下载、安装、输入配对码：
 
    ```bash
    ./kiminai pair
    ```
+
+有新版时，先 `git pull`，运行 `./kiminai stop`、`./kiminai start` 和 `./kiminai app`，再打开 App 点“检查更新”。
 
 重启电脑后要再运行一次 `./kiminai start`，它会接着上次的对话。`./kiminai` 不带参数会列出全部用法。
 
@@ -74,7 +78,7 @@ App 是靠读 AGY 的本机记录和终端画面工作的，不是官方接口�
 - **权限和模型**：改工作文件夹里的 `agy-settings.json`，重新启动后生效。加新工具写在 `.agents/mcp_config.json`；会发送、删除、付款的工具一定放进 `ask`，手机才会弹出确认。
 - **首页的三个按钮**：`Chat.kt` 里的 `ASKS`。
 - **换别的语音合成**：改 [server/voice.py](server/voice.py) 的 `stream`。
-- **发新版 App**：把 `android/app/build.gradle.kts` 里的 `versionCode` 加 1，在 `CHANGELOG.md` 写一行以“App 版本号。”结尾，再运行 `scripts/apk.sh`，手机打开 App 时会提示更新。
+- **自己打包时发新版**：把 `android/app/build.gradle.kts` 里的 `versionCode` 加 1，在 `CHANGELOG.md` 写一行以“App 版本号。”结尾，再运行 `scripts/apk.sh`，手机打开 App 时会提示更新。
 
 ## 卡片的写法
 

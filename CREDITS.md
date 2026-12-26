@@ -16,3 +16,5 @@
 # 代码
 
 `android/gradlew` 和 `android/gradle/wrapper/` 来自 Gradle，Apache-2.0。
+
+打好的安装包里还带着这些库，都是 Apache-2.0：AndroidX 和 Jetpack Compose（The Android Open Source Project）、Kotlin 标准库、kotlinx.coroutines 和 kotlinx.serialization（JetBrains）、JSpecify、Guava 的 ListenableFuture。许可原文在安装包的 `assets/licenses/` 里。

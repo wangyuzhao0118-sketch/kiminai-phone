@@ -2,6 +2,7 @@
 """基米奈手机版的安装和开关。
 ./kiminai setup [--user 称呼] [--folder 工作文件夹] [--port 端口] [--reset]   生成配置和工作文件夹；--reset 用模板重写规则和权限，旧的留成 .bak
 ./kiminai start      启动助理和手机服务（重启电脑后也运行它）
+./kiminai app        下载打好的安装包，放到手机服务里；有新版时再运行一次
 ./kiminai pair       生成配对码，10 分钟内用一次
 ./kiminai status     看看在不在运行、配对了哪些手机
 ./kiminai forget     移除所有手机，它们马上就不能再用
@@ -68,6 +69,20 @@ def start():
         c, o = sh(conf.HC, "run", "--bg", "--no-parent", "--rm", "--name", conf.BOT, "--cwd", conf.ROOT, "./start.sh")
         if c: stop("助理没有启动成功。\n" + o[-300:])
     ip = tailscale(); print("启动好了。第一次用先运行 hc attach %s，看看 AGY 有没有要你登录；按 ctrl+\\ 离开，它会继续运行。" % conf.BOT); print("手机服务：http://%s:%d" % (ip, conf.PORT) if ip else "Tailscale 没有连上，手机还连不到")
+def app():
+    """从发布页下载安装包。先核对再换上；自己打过包的不能换，签名不同，手机上装不上去"""
+    if os.path.exists(conf.HOME + "/.config/kiminai-phone/signing.properties"): stop("这台电脑自己打过安装包，和发布的签名不同，换了以后手机不能直接更新。请继续用 scripts/apk.sh")
+    to = REPO + "/server/kiminai"; new = {e: "%s.%s.new" % (to, e) for e in ("json", "apk")}
+    try:
+        for e, f in new.items():
+            c, o = sh("curl", "-fsSL", "--proto-redir", "=https", "--max-time", "280", "-o", f, "%s/kiminai.%s" % (conf.C["releases"].rstrip("/"), e), t=300)
+            if c: stop("没有下载成功，原来的没有动。\n" + o[-300:])
+        try: d = json.load(open(new["json"], encoding="utf-8")); b = open(new["apk"], "rb").read(); good = d["size"] == len(b) and d["sha256"] == hashlib.sha256(b).hexdigest(); name = str(d["name"])
+        except (OSError, ValueError, KeyError, TypeError): good = False
+        if not good: stop("下载的安装包和说明对不上，没有换上，过一会儿再试")
+        for e in ("apk", "json"): os.replace(new[e], "%s.%s" % (to, e))
+        print("安装包 %s 放好了。第一次装：运行 ./kiminai pair。已经装过：打开 App，点“检查更新”" % name)
+    finally: [os.remove(f) for f in new.values() if os.path.exists(f)]
 def pair():
     """手机配对码，10 分钟内用一次；文件里只存算过的值"""
     if not serving(): stop("手机服务没在运行，先运行 ./kiminai start")
@@ -92,11 +107,12 @@ def last_conv():
     return r
 def main():
     os.umask(0o077)
-    p = argparse.ArgumentParser(usage=__doc__, add_help=False); p.add_argument("do", nargs="?", default="help", choices=["help", "setup", "start", "pair", "status", "forget", "stop", "last-conv"])
+    p = argparse.ArgumentParser(usage=__doc__, add_help=False); p.add_argument("do", nargs="?", default="help", choices=["help", "setup", "start", "app", "pair", "status", "forget", "stop", "last-conv"])
     p.add_argument("--user"); p.add_argument("--folder"); p.add_argument("--port", type=int); p.add_argument("--reset", action="store_true"); a = p.parse_args()
     if a.do == "help": print(__doc__)
     elif a.do == "setup": setup(a)
     elif a.do == "start": start()
+    elif a.do == "app": app()
     elif a.do == "pair": pair()
     elif a.do == "status": print("助理：%s\n手机服务：%s\n手机：%s" % ("在运行" if live(conf.BOT) else "没在运行", "在运行" if serving() else "没在运行", "、".join(phones()) or "还没有配对"))
     elif a.do == "forget": n = len(phones()); save(conf.DATA + "/devices.json", "{}"); print("已移除 %d 台手机" % n)

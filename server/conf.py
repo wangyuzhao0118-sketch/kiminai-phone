@@ -10,6 +10,7 @@ DEFAULT = {
     "bot": "kiminai",           # 助理所在的后台终端
     "service": "kiminai-server",  # 手机服务所在的后台终端
     "voice": "Tingting",        # macOS 自带的声音，写 "" 就不能念
+    "releases": "https://github.com/wangyuzhao0118-sketch/kiminai-phone/releases/latest/download",  # ./kiminai app 从这里下载安装包
     "auto_memory": True,        # 空闲 2 小时后整理长期记忆，每天最多一次，会用一点额度
 }
 def load():

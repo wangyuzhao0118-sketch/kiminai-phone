@@ -20,8 +20,17 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
+    dependenciesInfo { includeInApk = false }
     androidResources { localeFilters += listOf("zh-rCN") }
 }
+// 许可和图片出处跟着安装包走
+abstract class Licenses : DefaultTask() {
+    @get:InputFiles abstract val from: ConfigurableFileCollection
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() { val d = out.get().asFile.resolve("licenses"); d.mkdirs(); from.forEach { it.copyTo(d.resolve(it.name), true) } }
+}
+val licenses = tasks.register<Licenses>("licenses") { from.from(listOf("LICENSE", "NOTICE", "CREDITS.md", "LICENSES/agy-meme-MIT.txt").map { rootDir.resolve("../$it") }) }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(licenses, Licenses::out) } }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.06.00"))
     implementation("androidx.compose.material3:material3")
