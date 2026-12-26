@@ -1,0 +1,44 @@
+{
+  "model": "Gemini Helium (Medium)",
+  "enableTerminalSandbox": true,
+  "toolPermission": "proceed-in-sandbox",
+  "agentMode": "accept-edits",
+  "showTips": false,
+  "statusLine": { "type": "command", "command": "@STATUS@" },
+  "trustedWorkspaces": ["@FOLDER@"],
+  "permissions": {
+    "allow": [
+      "read_file(@FOLDER@)",
+      "write_file(@FOLDER@/成品)",
+      "write_file(@FOLDER@/记忆/流水)",
+      "mcp(tasks/remind)",
+      "mcp(tasks/list)",
+      "mcp(tasks/remove)",
+      "mcp(tasks/pause)",
+      "mcp(tasks/resume)"
+    ],
+    "ask": ["mcp(tasks/schedule)"],
+    "deny": [
+      "write_file(@FOLDER@/收件箱)",
+      "write_file(@FOLDER@/agy-settings.json)",
+      "write_file(@FOLDER@/AGENTS.md)",
+      "write_file(@FOLDER@/start.sh)",
+      "write_file(@FOLDER@/.agents)",
+      "write_file(@FOLDER@/记忆/长期记忆.md)",
+      "write_file(@FOLDER@/记忆/整理日记.md)",
+      "write_file(@FOLDER@/记忆/备份)",
+      "write_file(@REPO@)",
+      "read_file(@DATA@)",
+      "write_file(@DATA@)",
+      "read_file(@HOME@/.ssh)",
+      "read_file(@HOME@/.gemini/antigravity-cli)",
+      "read_file(@HOME@/.config)",
+      "read_file(@HOME@/Library)",
+      "read_file(@HOME@/Documents)",
+      "command(sudo)",
+      "command(rm)",
+      "command(ssh)",
+      "command(security)"
+    ]
+  }
+}

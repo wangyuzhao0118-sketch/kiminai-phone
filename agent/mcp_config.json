@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "tasks": { "command": "/usr/bin/python3", "args": ["-B", "@SERVER@/tasks.py", "mcp"] }
+  }
+}

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""基米奈手机版的安装和开关。
+./kiminai setup [--user 称呼] [--folder 工作文件夹] [--port 端口] [--reset]   生成配置和工作文件夹；--reset 用模板重写规则和权限，旧的留成 .bak
+./kiminai start      启动助理和手机服务（重启电脑后也运行它）
+./kiminai pair       生成配对码，10 分钟内用一次
+./kiminai status     看看在不在运行、配对了哪些手机
+./kiminai forget     移除所有手机，它们马上就不能再用
+./kiminai stop       停掉助理和手机服务"""
+import argparse, hashlib, json, os, secrets, shlex, shutil, subprocess, sys, time, urllib.request
+sys.dont_write_bytecode = True
+REPO = os.path.dirname(os.path.realpath(__file__)); sys.path.insert(0, REPO + "/server")
+import conf
+def stop(t): sys.exit(t)
+def sh(*a, t=40):
+    r = subprocess.run(a, capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL); return r.returncode, (r.stdout + r.stderr).strip()
+def save(p, text, mode=0o600):
+    t = p + ".new"; fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(text)
+    os.chmod(t, mode); os.replace(t, p)
+def under(a, b): return a == b or a.startswith(b.rstrip("/") + "/")
+def tailscale():
+    for t in (shutil.which("tailscale"), "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        if t and os.path.exists(t):
+            c, o = sh(t, "ip", "-4")
+            if c == 0 and o: return o.split()[0]
+    return ""
+def live(name):
+    try: d = json.loads(sh(conf.HC, "get", name, "--json")[1]); return d.get("state") == "live"
+    except (ValueError, OSError, subprocess.SubprocessError): return False
+def serving():
+    try: return urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:%d/" % conf.PORT, timeout=3).headers.get("Server", "").strip() == "kiminai"
+    except OSError: return False
+
+def setup(a):
+    c = {k: v for k, v in conf.C.items()}
+    if a.user is not None: c["user"] = a.user
+    if a.folder: c["folder"] = a.folder
+    if a.port: c["port"] = a.port
+    root, data = conf.real(c["folder"]), conf.real(c["data"]); new = not os.path.exists(root + "/agy-settings.json")
+    if under(conf.HOME, root) or under(REPO, root) or under(root, REPO) or under(data, root): stop("工作文件夹不能是主目录，也不能和这个项目或数据文件夹套在一起，不然助理能改到手机服务。换一个，例如 --folder ~/Kiminai")
+    if new and os.path.isdir(root) and [f for f in os.listdir(root) if f != ".DS_Store"]: stop("%s 里已经有别的文件。助理能读整个工作文件夹，请换一个新的空文件夹" % root)
+    save(conf.FILE, json.dumps(c, ensure_ascii=False, indent=2) + "\n"); os.makedirs(data, mode=0o700, exist_ok=True)
+    for d in ("", "/.agents", "/成品", "/收件箱/手机", "/记忆/流水"): os.makedirs(root + d, mode=0o700, exist_ok=True)
+    user = " ".join(str(c["user"]).split())[:20] or "用户"
+    js = lambda s: json.dumps(s, ensure_ascii=False)[1:-1]; status = "/usr/bin/python3 -B " + shlex.quote(REPO + "/server/status-line.py")
+    V = {"USER": user + (" " if user[-1].isascii() else ""), "FOLDER": root, "REPO": REPO, "SERVER": REPO + "/server", "CONFIG": os.path.abspath(conf.FILE), "DATA": data, "HOME": conf.HOME, "AGY": conf.AGY, "STATUS": status}
+    for name, to, fix, mode in (("AGENTS.md", "AGENTS.md", str, 0o600), ("agy-settings.json", "agy-settings.json", js, 0o600), ("mcp_config.json", ".agents/mcp_config.json", js, 0o600), ("start.sh", "start.sh", shlex.quote, 0o700)):
+        p = root + "/" + to
+        if os.path.exists(p) and not a.reset: print("留着原来的", to); continue
+        t = open(REPO + "/agent/" + name, encoding="utf-8").read()
+        for k, v in V.items(): t = t.replace("@%s@" % k, fix(v))
+        if os.path.exists(p): shutil.copy2(p, p + ".bak")
+        save(p, t, mode); print("写好了", to)
+    print("\n工作文件夹：%s\n数据文件夹：%s" % (root, data)); miss = [n for n, p in (("AGY（agy）", conf.AGY), ("Herdr Core（hc）", conf.HC)) if not os.path.exists(p)] + ([] if tailscale() else ["Tailscale（没装，或没有连上）"])
+    print("还缺：" + "、".join(miss) + "。装好后运行 ./kiminai start" if miss else "都齐了。接下来运行 ./kiminai start")
+def start():
+    if not os.path.exists(conf.ROOT + "/start.sh"): stop("先运行 ./kiminai setup")
+    for n, p in (("AGY", conf.AGY), ("Herdr Core", conf.HC)):
+        if not os.path.exists(p): stop("没找到 %s，见 README" % n)
+    # KIMINAI_CONFIG 要跟着传：后台终端不一定带着现在的环境变量
+    env = ["/usr/bin/env", "KIMINAI_CONFIG=" + os.path.abspath(conf.FILE)]
+    if not serving():
+        c, o = sh(conf.HC, "run", "--bg", "--no-parent", "--rm", "--name", conf.SERVICE, "--cwd", REPO, *env, "/usr/bin/python3", "-B", REPO + "/server/server.py")
+        end = time.time() + 10
+        while not serving() and time.time() < end: time.sleep(0.3)
+        if not serving(): stop("手机服务没有启动成功，端口 %d 可能被占用了。\n%s" % (conf.PORT, o[-300:]))
+    if not live(conf.BOT):
+        c, o = sh(conf.HC, "run", "--bg", "--no-parent", "--rm", "--name", conf.BOT, "--cwd", conf.ROOT, "./start.sh")
+        if c: stop("助理没有启动成功。\n" + o[-300:])
+    ip = tailscale(); print("启动好了。第一次用先运行 hc attach %s，看看 AGY 有没有要你登录；按 ctrl+\\ 离开，它会继续运行。" % conf.BOT); print("手机服务：http://%s:%d" % (ip, conf.PORT) if ip else "Tailscale 没有连上，手机还连不到")
+def pair():
+    """手机配对码，10 分钟内用一次；文件里只存算过的值"""
+    if not serving(): stop("手机服务没在运行，先运行 ./kiminai start")
+    code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8)); salt = secrets.token_hex(16)
+    save(conf.DATA + "/pair.json", json.dumps({"salt": salt, "hash": hashlib.pbkdf2_hmac("sha256", code.encode(), bytes.fromhex(salt), 200000).hex(), "until": time.time() + 600}))
+    print("配对码：%s %s（10 分钟内用一次）\n手机浏览器打开：http://%s:%d" % (code[:4], code[4:], tailscale() or "<Tailscale 没有连上>", conf.PORT))
+def phones():
+    try: return [d["name"] for d in json.load(open(conf.DATA + "/devices.json", encoding="utf-8")).values()]
+    except (OSError, ValueError): return []
+def last_conv():
+    """上次用的那段对话，重新启动时接着用"""
+    r = ""; has = lambda c: c and os.path.exists(f"{conf.AGY_HOME}/conversations/{c}.db")
+    try: c = json.load(open(conf.DATA + "/context.json"))["conv"]  # 状态行记下的当前会话；没有就看历史记录
+    except (OSError, ValueError, KeyError): c = ""
+    if has(c): return c
+    try: lines = open(conf.AGY_HOME + "/history.jsonl", encoding="utf-8").read().splitlines()
+    except OSError: return ""
+    for l in lines:
+        try: x = json.loads(l)
+        except ValueError: continue
+        if x.get("workspace") == conf.ROOT and has(x.get("conversationId")): r = x["conversationId"]
+    return r
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser(usage=__doc__, add_help=False); p.add_argument("do", nargs="?", default="help", choices=["help", "setup", "start", "pair", "status", "forget", "stop", "last-conv"])
+    p.add_argument("--user"); p.add_argument("--folder"); p.add_argument("--port", type=int); p.add_argument("--reset", action="store_true"); a = p.parse_args()
+    if a.do == "help": print(__doc__)
+    elif a.do == "setup": setup(a)
+    elif a.do == "start": start()
+    elif a.do == "pair": pair()
+    elif a.do == "status": print("助理：%s\n手机服务：%s\n手机：%s" % ("在运行" if live(conf.BOT) else "没在运行", "在运行" if serving() else "没在运行", "、".join(phones()) or "还没有配对"))
+    elif a.do == "forget": n = len(phones()); save(conf.DATA + "/devices.json", "{}"); print("已移除 %d 台手机" % n)
+    elif a.do == "stop": [sh(conf.HC, "kill", n) for n in (conf.SERVICE, conf.BOT) if live(n)]; print("停掉了")
+    elif a.do == "last-conv": print(last_conv())
+if __name__ == "__main__": main()
